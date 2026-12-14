@@ -1,0 +1,54 @@
+<!doctype html><html lang=en><meta charset=utf-8><title>Local AI Data Augmentation Studio</title>
+<style>:root{--accent:#FB923C;--soft:#FED7AA;--bg:#1C1815;--panel:#2C241E;--line:#59402D;--text:#FFF7ED}*{box-sizing:border-box}body{margin:auto;background:var(--bg);color:var(--text);font:15px "Segoe UI",sans-serif;max-width:1550px;padding:0 4% 60px}header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{padding:20px 0;border-bottom:1px solid var(--line);font-weight:600;font-size:19px}header span{margin-right:auto}h1{font:500 36px Georgia;margin:22px 0 8px}h2{font-size:17px;font-weight:500;margin:0 0 12px}small,label,summary,figcaption{color:var(--soft);font-size:13px}summary{cursor:pointer;font-weight:600;padding:8px 0}button,input,select,textarea{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;font:inherit;padding:9px;min-width:0;width:100%;margin:5px 0;accent-color:var(--accent)}button{cursor:pointer;width:auto;padding:9px 14px}button:hover{border-color:var(--accent)}button:disabled{opacity:.45}strong,b{color:var(--accent)}#go{background:var(--accent);color:var(--bg);font-weight:bold}section,aside,article{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:19px;margin:15px 0;min-width:0}.fields,.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}.wide{grid-column:1/-1}figure{margin:14px 0}img{width:100%;display:block;border-radius:6px;margin-top:7px;image-rendering:pixelated;object-fit:contain;max-height:310px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto}canvas{width:100%;height:160px}#machine{display:block;margin:12px 0}#history{width:170px}main>div{min-width:0}td,th{padding:9px;text-align:center;border-radius:4px}table{width:100%}progress{width:100%;accent-color:var(--accent)}@media(min-width:900px){main{display:grid;grid-template-columns:1fr 345px;gap:22px}#stage img{max-height:340px;background:#100e0c}}</style>
+<header><strong style="font-size:32px">▧</strong><span>Local AI Data Augmentation Studio</span><select aria-label="Experiment history" id=history><option value="">Live session</option></select><button onclick="api('open')">Open exports ↗</button><button onclick="api('quit').then(()=>document.body.textContent='Session closed. You can close this tab.') " id=quit>Exit</button></header>
+<small id=machine></small><form id=form><nav><button id=go>Apply pipeline</button><button type=button onclick="api('stop')" id=stop>Stop</button><b id=status role=status></b></nav>
+<main><div><h1>Inspect the transformation</h1><small>Source and output · orange annotations · same seed for repeat runs</small><section id=stage>Apply the pipeline to preview your first training image. Blank folder uses MNIST.</section><div id=results></div><article id=source></article></div><aside><h2>Transform stack</h2><small>Drag to reorder · probability / min / max</small><div id=stack></div><select id=library aria-label=Library></select><button type=button id=add>+ Add operation</button><button type=button id=save>Save</button><input type=file accept=.json id=load aria-label='Load policy'><input type=hidden name=policy id=policy><div id=controls></div></aside></main></form><details><summary>Experiment details</summary><pre id=raw></pre></details>
+<script>
+const $=x=>document.getElementById(x),key='__TOKEN__',api=(path,c={})=>fetch('/'+path,{method:'POST',headers:{'X-Key':key},body:JSON.stringify(c)}).then(r=>r.json()), fields=o=>Object.entries(o).map(([k,[name,v]])=>'<label class="'+(typeof v==='string'?'wide':'')+'">'+name+(Array.isArray(v)?'<select name="'+k+'">'+v.map(x=>'<option>'+x+'</option>').join('')+'</select>':'<input name="'+k+'" value="'+v+'" '+(typeof v==='number'?'type=number step=any required':'')+'>')+'</label>').join(''),group=(title,o,open=true)=>'<details '+(open?'open':'')+'><summary>'+title+'</summary><div class=fields>'+fields(o)+'</div></details>',pic=(id,k,title)=>'<figure><figcaption>'+title+'</figcaption><img alt="'+title+'" src="/'+key+'/'+id+'/'+k+'.png"></figure>'
+function plot(id,series){
+let c=$(id),g=c.getContext('2d'),w=c.width=900,h=c.height=180,top=Math.max(...series.flat(),.00001)
+g.font='14px Segoe UI';g.fillStyle='white';g.fillText(top.toFixed(3),0,16)
+for(let i=0;i<5;i++){g.fillStyle='#ffffff12';g.fillRect(48,10+i*40,w,1)}
+series.forEach((a,j)=>{g.strokeStyle=getComputedStyle(document.body).getPropertyValue(j?'--soft':'--accent');g.lineWidth=3;g.setLineDash(j?[6,5]:[]);g.beginPath();a.forEach((v,i)=>g.lineTo(50+i*840/Math.max(a.length-1,1),170-v/top*160));g.stroke()})}
+let last='',active=''
+async function refresh(s){
+let busy=s.status==='Running';$('go').disabled=$('quit').disabled=busy;$('stop').disabled=!busy
+for(let id of s.runs)if(!$('history').querySelector('[value="'+id+'"]'))$('history').add(new Option(id,id))
+let id=$('history').value
+if(id)s=await fetch('/'+key+'/'+id+'/results.json').then(r=>r.json())
+$('status').textContent=s.status+'  '+s.id
+let stamp=[s.id,s.events.length,s.status].join()
+if(last===stamp)return
+last=stamp;$('raw').textContent=JSON.stringify(s.events.at(-1),null,2)
+if(s.id)render(s.id,s.events,s.status)}
+$('form').onsubmit=async e=>{e.preventDefault();$('history').value='';$('go').disabled=true;await refresh(await api('run',Object.fromEntries(new FormData(e.target))))}
+async function poll(){try{await refresh(await api('state'));setTimeout(poll,900)}catch(e){$('status').textContent=String(e)}}
+function monitor(){api('hardware').then(h=>$('machine').textContent=Object.values(h).slice(0,2).join('   /   ')+'    •    '+h.free_ram_MB+' MB free RAM    •    '+h.free_disk_MB+' MB free disk')}
+const ops='Mirror Flip Rotate Crop CenterCrop Scale Shift Shear Perspective Pad Brightness Contrast Saturation Hue Gamma Warmth Gray Noise Salt Blur Motion JPEG Pixelate Shadow Fog Cutout'.split(' ')
+$('library').innerHTML=ops.map(o=>'<option>'+o+'</option>').join('')
+let items=[['Rotate',1,.08,.16],['Noise',1,.15,.35]],drag
+const sync=()=>$('policy').value=JSON.stringify(items)
+function draw(){
+sync();$('stack').replaceChildren()
+items.forEach(([op,...args],i)=>{
+let el=document.createElement('section');el.draggable=true;el.ondragstart=()=>drag=i;el.ondragover=e=>e.preventDefault();el.ondrop=e=>{e.preventDefault();items.splice(i,0,items.splice(drag,1)[0]);draw()}
+el.innerHTML='<b>⠿  '+op+'</b><button type=button style="float:right;padding:0 6px">×</button><div style="display:flex;gap:5px;margin-top:10px">'+args.map((v,j)=>'<input type=number min=0 max=1 step=any required aria-label="'+['Probability','Min','Max'][j]+'" value="'+v+'">').join('')+'</div>'
+el.querySelector('button').onclick=()=>{items.splice(i,1);draw()}
+el.querySelectorAll('input').forEach((a,j)=>a.oninput=()=>{items[i][j+1]=+a.value;sync()})
+$('stack').append(el)})}
+$('add').onclick=()=>{items.push([$('library').value,1,.1,.4]);draw()}
+$('save').onclick=()=>{let a=document.createElement('a');a.download='pipeline.json';a.href=URL.createObjectURL(new Blob([$('policy').value]));a.click();URL.revokeObjectURL(a.href)}
+$('load').onchange=async e=>{try{let v=JSON.parse(await e.target.files[0].text());if(v.length>24||!v.every(a=>Array.isArray(a)&&a.length===4&&ops.includes(a[0])&&a.slice(1).every(Number.isFinite)))throw Error();items=v;draw()}catch{alert('Invalid policy')}}
+draw()
+$('source').innerHTML=group('Dataset & annotation inspector',{folder:['Dataset root · blank for MNIST',''],require:['Require labels',['No','Yes']],visibility:['Min visibility',.2],area:['Min area px²',1],target:['Train cap per class · 0 off',0]})
+$('controls').innerHTML=group('Batch export',{limit:['Source limit',120],copies:['Variants',1],size:['Square px',128],seed:['Seed',42]})+group('MNIST evaluation',{compare:['Train models',['No','Yes']],mix:['Training mix',['None','MixUp','CutMix']]})
+function render(id,events,status){
+let v=events.at(-1)
+if(!v)return
+if(status==='Running'){$('stage').textContent='Processing · '+v.processed;return}
+if(status!=='Complete')return
+$('stage').innerHTML='<div class=pair>'+pic(id,'original','01   /   Input')+pic(id,'after','02   /   Transformed')+'</div><b>'+v.images+' outputs</b>   ·   '+v.rate.toFixed(1)+' images/s   ·   '+(100*v.duplicate_rate).toFixed(1)+'% duplicates   ·   '+v.issues.removed_objects+' objects removed'
+$('results').innerHTML=v.models?'<article><h2>MNIST · controlled benchmark</h2><table><tr><th>Policy</th><th>Accuracy</th><th>Macro F1</th><th>Noisy accuracy</th></tr>'+Object.entries(v.models).map(([k,m])=>'<tr><td>'+k+'</td><td>'+m.test.accuracy.toFixed(3)+'</td><td>'+m.test.f1.toFixed(3)+'</td><td>'+m.noisy.accuracy.toFixed(3)+'</td></tr>').join('')+'</table></article>':''}
+monitor();setInterval(monitor,15000);poll()</script></html>
+
+
